@@ -15,6 +15,7 @@ import sys
 import json
 import winreg
 import subprocess
+from tkinter import messagebox
 from pathlib import Path
 from datetime import datetime
 
@@ -345,18 +346,18 @@ KNOWN_BLOAT: dict = {
 
 
 # ─── Design tokens ────────────────────────────────────────────────────────────
-BG      = "#080c17"
-SIDEBAR = "#05080f"
-CARD    = "#0d1424"
-CARD2   = "#0b1020"
-BORDER  = "#172035"
-ACCENT  = "#00d4ff"
+BG      = "#f4f7fb"
+SIDEBAR = "#ffffff"
+CARD    = "#ffffff"
+CARD2   = "#eef4ff"
+BORDER  = "#dbe4f0"
+ACCENT  = "#0ea5e9"
 PURPLE  = "#8b5cf6"
 SUCCESS = "#22c55e"
 WARNING = "#f59e0b"
 DANGER  = "#ef4444"
-TEXT    = "#e2e8f0"
-MUTED   = "#4a6080"
+TEXT    = "#172033"
+MUTED   = "#64748b"
 
 
 def usage_color(pct: float) -> str:
@@ -384,7 +385,7 @@ class GameOptimizer(ctk.CTk):
         self._nav_indicators: dict[str, ctk.CTkFrame] = {}
         self._boost_switches: dict[str, ctk.CTkSwitch] = {}
 
-        ctk.set_appearance_mode("dark")
+        ctk.set_appearance_mode("light")
         ctk.set_default_color_theme("blue")
 
         self.title("Game Optimizer")
@@ -443,7 +444,7 @@ class GameOptimizer(ctk.CTk):
                 anchor="w", height=38,
                 font=ctk.CTkFont(size=13),
                 fg_color="transparent",
-                hover_color="#0d1e32",
+                hover_color="#dbeafe",
                 text_color=TEXT,
                 corner_radius=8,
                 command=lambda k=key: self._go(k),
@@ -478,7 +479,7 @@ class GameOptimizer(ctk.CTk):
         for k, btn in self._nav_btns.items():
             ind = self._nav_indicators[k]
             if k == key:
-                btn.configure(fg_color="#0d1e32", text_color=ACCENT)
+                btn.configure(fg_color="#dbeafe", text_color="#0369a1")
                 ind.configure(fg_color=ACCENT)
             else:
                 btn.configure(fg_color="transparent", text_color=TEXT)
@@ -667,10 +668,10 @@ class GameOptimizer(ctk.CTk):
     def _add_row(self, proc: dict):
         frozen = proc["name"] in self.suspended
         row = ctk.CTkFrame(self._list_frame,
-                           fg_color=CARD if not frozen else "#0a1f14",
+                           fg_color=CARD if not frozen else "#ecfdf5",
                            corner_radius=8,
                            border_width=1,
-                           border_color="#1a3d28" if frozen else BORDER)
+                           border_color="#86efac" if frozen else BORDER)
         row.pack(fill="x", pady=2)
 
         ctk.CTkLabel(row, text=proc["disp"], width=220, anchor="w",
@@ -682,7 +683,7 @@ class GameOptimizer(ctk.CTk):
                      text_color=MUTED, font=ctk.CTkFont(size=12)).pack(side="left", padx=4)
 
         if frozen:
-            pill = self._pill(row, "❄  Frozen", ACCENT, "#0a2535")
+            pill = self._pill(row, "❄  Frozen", "#0369a1", "#e0f2fe")
             pill.pack(side="left", padx=6)
             ctk.CTkButton(row, text="▶  Resume", width=110, height=28,
                           fg_color=SUCCESS, hover_color="#16a34a",
@@ -691,7 +692,7 @@ class GameOptimizer(ctk.CTk):
                           command=lambda n=proc["name"]: self._unfreeze(n)
                           ).pack(side="right", padx=10, pady=7)
         else:
-            pill = self._pill(row, "● Running", SUCCESS, "#0a1f12")
+            pill = self._pill(row, "● Running", "#15803d", "#dcfce7")
             pill.pack(side="left", padx=6)
             ctk.CTkButton(row, text="❄  Freeze", width=110, height=28,
                           fg_color=ACCENT, hover_color="#00a8cc",
@@ -1027,6 +1028,16 @@ class GameOptimizer(ctk.CTk):
 
     def _kill_proc(self, pid: int, row=None):
         try:
+            proc = psutil.Process(pid)
+            label = proc.name()
+        except Exception:
+            label = f"PID {pid}"
+        if not messagebox.askyesno(
+            "Stop background app",
+            f"Stop {label}?\n\nUnsaved work in this application could be lost.",
+        ):
+            return
+        try:
             psutil.Process(pid).terminate()
         except Exception:
             pass
@@ -1034,12 +1045,27 @@ class GameOptimizer(ctk.CTk):
             row.destroy()
 
     def _stop_all_bloat(self):
-        killed = 0
+        candidates = []
         for p in psutil.process_iter(["pid", "name"]):
             try:
                 if p.info["name"].lower() in KNOWN_BLOAT:
-                    p.terminate()
-                    killed += 1
+                    candidates.append(p)
+            except (psutil.NoSuchProcess, psutil.AccessDenied):
+                continue
+        if not candidates:
+            self._toast("No optional background apps are running")
+            return
+        if not messagebox.askyesno(
+            "Stop optional background apps",
+            f"Stop {len(candidates)} detected background process(es)?\n\n"
+            "Browsers, chat apps, launchers, and cloud sync may contain unsaved work.",
+        ):
+            return
+        killed = 0
+        for p in candidates:
+            try:
+                p.terminate()
+                killed += 1
             except (psutil.NoSuchProcess, psutil.AccessDenied):
                 continue
         self._toast(f"Stopped {killed} background process(es)")
@@ -1066,8 +1092,8 @@ class GameOptimizer(ctk.CTk):
 
         # Admin notice
         if not is_admin():
-            warn = ctk.CTkFrame(page, fg_color="#1f1200", corner_radius=10,
-                                border_width=1, border_color="#3d2600")
+            warn = ctk.CTkFrame(page, fg_color="#fffbeb", corner_radius=10,
+                                border_width=1, border_color="#fcd34d")
             warn.pack(fill="x", pady=(10, 0))
             ctk.CTkLabel(
                 warn,
@@ -1131,6 +1157,15 @@ class GameOptimizer(ctk.CTk):
             text_color="#000",
             command=self._apply_all_boosts,
         ).pack(fill="x", pady=(14, 4))
+        ctk.CTkButton(
+            page,
+            text="↶  Restore Windows Defaults",
+            font=ctk.CTkFont(size=14, weight="bold"),
+            height=46, corner_radius=12,
+            fg_color=CARD, hover_color=CARD2,
+            text_color=TEXT, border_width=1, border_color=BORDER,
+            command=self._restore_all_boosts,
+        ).pack(fill="x", pady=(4, 4))
         ctk.CTkLabel(page, text="Settings that require a restart take effect on next boot.",
                      text_color=MUTED,
                      font=ctk.CTkFont(size=11)).pack(anchor="w")
@@ -1227,6 +1262,29 @@ class GameOptimizer(ctk.CTk):
                     if sw:
                         sw.select()
         self._toast(f"Applied {applied} optimizations — ready to game!")
+
+    def _restore_all_boosts(self):
+        if not messagebox.askyesno(
+            "Restore defaults",
+            "Restore the Windows settings managed by Game Optimizer?\n\n"
+            "This does not change unrelated Windows or driver settings.",
+        ):
+            return
+        restored = 0
+        for key in ("power_plan", "game_bar", "game_dvr", "fso"):
+            if boost_apply(key, False):
+                restored += 1
+                sw = self._boost_switches.get(key)
+                if sw:
+                    sw.deselect()
+        if is_admin():
+            for key in ("fg_priority", "hags"):
+                if boost_apply(key, False):
+                    restored += 1
+                    sw = self._boost_switches.get(key)
+                    if sw:
+                        sw.deselect()
+        self._toast(f"Restored {restored} managed setting(s)")
 
     def _update_nv_stats(self, nv: dict):
         for w in self._nv_frame.winfo_children():
